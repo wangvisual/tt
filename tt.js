@@ -1048,6 +1048,15 @@ TT.app = function() {
         listpanel.doLayout();
     };
 
+    var enrollmentPoints = function(eventData) {
+        if ( eventData.event_type !== 'enroll' ) return '';
+        var min = eventData.min_point, max = eventData.max_point;
+        if ( min && max ) return min + ' ≤ 积分 ≤ ' + max;
+        if ( min ) return '积分 ≥ ' + min;
+        if ( max ) return '积分 ≤ ' + max;
+        return '不限';
+    };
+
     var showVoteEvents = function() {
         var eventRecord = Ext.data.Record.create([
             {name: 'event_id',      type: 'int'},
@@ -1056,6 +1065,8 @@ TT.app = function() {
             {name: 'start_time'},
             {name: 'end_time'},
             {name: 'person_count',  type: 'int'},
+            {name: 'min_point',     type: 'int'},
+            {name: 'max_point',     type: 'int'},
             {name: 'votes_per_user',type: 'int'},
             {name: 'male_score',    type: 'float'},
             {name: 'female_score',  type: 'float'},
@@ -1090,6 +1101,9 @@ TT.app = function() {
             {header: '开始',     width: 130, dataIndex: 'start_time',     sortable: true},
             {header: '结束',     width: 130, dataIndex: 'end_time',       sortable: true},
             {header: '每行人数', width: 70,  dataIndex: 'person_count',   sortable: true},
+            {header: '报名积分', width: 150, dataIndex: 'min_point', renderer: function(v, m, r) {
+                return enrollmentPoints(r.data);
+            }},
             {header: '可投票数', width: 70,  dataIndex: 'votes_per_user', sortable: true},
             {header: '男生分值', width: 70,  dataIndex: 'male_score',     sortable: true},
             {header: '女生分值', width: 70,  dataIndex: 'female_score',   sortable: true},
@@ -1146,6 +1160,7 @@ TT.app = function() {
 
     var editVoteEvent = function(eventData, eventDs) {
         var isNew = !eventData || !eventData.event_id;
+        var isEnroll = !isNew && eventData.event_type === 'enroll';
         var seriesStore = new Ext.data.JsonStore({
             url: tturl, method: 'POST',
             baseParams: {action: 'getSeries'},
@@ -1155,7 +1170,7 @@ TT.app = function() {
 
         var fp = new Ext.FormPanel({
             url: tturl, method: 'POST',
-            frame: true, labelWidth: 80, labelAlign: 'right',
+            frame: true, labelWidth: 115, labelAlign: 'right',
             defaultType: 'textfield',
             items: [
                 { fieldLabel: '名称', name: 'event_name', allowBlank: false,
@@ -1164,13 +1179,24 @@ TT.app = function() {
                   triggerAction: 'all', editable: false, mode: 'local',
                   store: new Ext.data.SimpleStore({fields:['id','name'], data:[['vote','投票'],['enroll','报名']]}),
                   displayField: 'name', valueField: 'id',
-                  value: isNew ? 'vote' : eventData.event_type },
+                  value: isNew ? 'vote' : eventData.event_type,
+                  listeners: { select: function(c) {
+                      var disabled = c.getValue() !== 'enroll';
+                      fp.getForm().findField('min_point').setDisabled(disabled);
+                      fp.getForm().findField('max_point').setDisabled(disabled);
+                  }} },
                 { fieldLabel: '开始时间', name: 'start_time', xtype: 'datefield',
                   format: 'Y-m-d', value: isNew ? '' : eventData.start_time },
                 { fieldLabel: '结束时间', name: 'end_time', xtype: 'datefield',
                   format: 'Y-m-d', value: isNew ? '' : eventData.end_time },
                 { fieldLabel: '每行人数', name: 'person_count', xtype: 'numberfield',
                   minValue: 1, maxValue: 2, value: isNew ? 1 : eventData.person_count },
+                { fieldLabel: '最低积分', name: 'min_point', xtype: 'numberfield',
+                  minValue: 0, allowDecimals: false, allowBlank: false, disabled: !isEnroll,
+                  value: isNew ? 0 : eventData.min_point },
+                { fieldLabel: '最高积分', name: 'max_point', xtype: 'numberfield',
+                  minValue: 0, allowDecimals: false, allowBlank: false, disabled: !isEnroll,
+                  value: isNew ? 0 : eventData.max_point },
                 { fieldLabel: '可投票数', name: 'votes_per_user', xtype: 'numberfield',
                   minValue: 1, value: isNew ? 1 : eventData.votes_per_user },
                 { fieldLabel: '男生分值', name: 'male_score', xtype: 'numberfield',
@@ -1523,6 +1549,10 @@ TT.app = function() {
         };
 
         var items = [combo1Row];
+        if ( isEnroll && (eventData.min_point || eventData.max_point) ) {
+            items.unshift({ xtype: 'displayfield', fieldLabel: '积分要求',
+                value: enrollmentPoints(eventData) + (person_count == 2 ? '（两人均须符合）' : '') });
+        }
 
         if ( person_count == 2 ) {
             items.push({

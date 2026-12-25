@@ -1311,7 +1311,7 @@ sub printheader($q) {
 sub getVoteEvents() {
     my @events = $db->exec(
         'SELECT e.event_id, e.event_name, e.event_type, e.start_time, e.end_time, '
-      . 'e.person_count, e.votes_per_user, e.male_score, e.female_score, e.siries_id, '
+      . 'e.person_count, e.min_point, e.max_point, e.votes_per_user, e.male_score, e.female_score, e.siries_id, '
       . 's.siries_name, s.type AS siries_type, '
       . '(SELECT count(*) FROM VOTE_ENTRIES ve WHERE ve.event_id=e.event_id) AS entry_count '
       . 'FROM VOTE_EVENTS e LEFT JOIN SERIES s ON e.siries_id=s.siries_id '
@@ -1336,16 +1336,22 @@ sub editVoteEvent() {
     my $male_score    = get_param('male_score')    // 1.0;
     my $female_score  = get_param('female_score')  // 1.0;
     my $siries_id     = get_param('siries_id')     || undef;
+    my $min_point = $event_type eq 'enroll' ? get_param('min_point', 0) : 0;
+    my $max_point = $event_type eq 'enroll' ? get_param('max_point', 0) : 0;
+    return { success => 0, msg => '最低积分和最高积分必须是非负整数' }
+        if $min_point !~ /\A[0-9]+\z/ || $max_point !~ /\A[0-9]+\z/;
+    return { success => 0, msg => '最低积分不能高于最高积分' }
+        if $max_point > 0 && $min_point > $max_point;
 
     if ( $event_id > 0 ) {
         $db->exec(
-            'UPDATE VOTE_EVENTS SET event_name=?,event_type=?,start_time=?,end_time=?,person_count=?,votes_per_user=?,male_score=?,female_score=?,siries_id=? WHERE event_id=?;',
-            [$event_name, $event_type, $start_time, $end_time, $person_count, $votes_per_user, $male_score, $female_score, $siries_id, $event_id], 0
+            'UPDATE VOTE_EVENTS SET event_name=?,event_type=?,start_time=?,end_time=?,person_count=?,votes_per_user=?,male_score=?,female_score=?,siries_id=?,min_point=?,max_point=? WHERE event_id=?;',
+            [$event_name, $event_type, $start_time, $end_time, $person_count, $votes_per_user, $male_score, $female_score, $siries_id, $min_point, $max_point, $event_id], 0
         );
     } else {
         $db->exec(
-            'INSERT INTO VOTE_EVENTS(event_name,event_type,start_time,end_time,person_count,votes_per_user,male_score,female_score,siries_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?);',
-            [$event_name, $event_type, $start_time, $end_time, $person_count, $votes_per_user, $male_score, $female_score, $siries_id, $userid], 2
+            'INSERT INTO VOTE_EVENTS(event_name,event_type,start_time,end_time,person_count,votes_per_user,male_score,female_score,siries_id,min_point,max_point,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?);',
+            [$event_name, $event_type, $start_time, $end_time, $person_count, $votes_per_user, $male_score, $female_score, $siries_id, $min_point, $max_point, $userid], 2
         );
         $event_id = $db->{last_insert_id};
     }
@@ -1479,6 +1485,25 @@ sub addVoteEntry() {
 
     return { success => 0, msg => '各位选手不能是同一人' }
         if $userid2 ne '' && $userid1 eq $userid2;
+
+    my ($min, $max) = @$event{qw(min_point max_point)};
+    if ( $event->{event_type} eq 'enroll' && ($min || $max) ) {
+        return { success => 0, msg => '请选择第二位选手' }
+            if $event->{person_count} == 2 && $userid2 eq '';
+        my @players = $db->exec('SELECT userid, point FROM USERS WHERE userid IN (?,?);', [$userid1, $userid2], 1);
+        return { success => 0, msg => $db->{errstr} } if $db->{err};
+        my %points = map { $_->{userid} => $_->{point} } @players;
+        foreach my $uid ($userid1, $userid2) {
+            next if $uid eq '';
+            my $who = $uid eq $userid1 ? '你' : '选手2';
+            my $point = $points{$uid};
+            return { success => 0, msg => "无法获取${who}的积分" } if !defined $point;
+            return { success => 0, msg => "${who}的积分（$point）低于报名最低积分（$min）" }
+                if $min && $point < $min;
+            return { success => 0, msg => "${who}的积分（$point）高于报名最高积分（$max）" }
+                if $max && $point > $max;
+        }
+    }
 
     my @existing = $db->exec('SELECT userid1, userid2 FROM VOTE_ENTRIES WHERE event_id=?;', [$event_id], 1);
     return { success => 0, msg => $db->{errstr} } if $db->{error};
