@@ -1428,7 +1428,29 @@ TT.app = function() {
             });
         }
 
-        // Filter combos — built after entryDs loads so we have all user names
+        var tbar = grid.getTopToolbar();
+        if ( tbar ) {
+            if ( isVote ) addVoteFilters(tbar, entryDs);
+            tbar.doLayout();
+        }
+
+        container.removeAll(true);
+        container.add(grid);
+        if ( eventData.siries_id ) {
+            container.add({
+                xtype: 'box',
+                autoEl: { tag: 'div', style: 'height: 150px;' }
+            });
+            container.add({
+                xtype: 'box',
+                autoEl: { tag: 'div', style: 'padding: 0 4px 6px;', html: '对应比赛结果：' }
+            });
+            showSeriesMatchGroups(eventData.siries_id, eventData.siries_name, eventData.siries_type === 'free', container);
+        }
+        container.doLayout();
+    };
+
+    var addVoteFilters = function(tbar, entryDs) {
         var applyFilters = function(playerVal, voterVal) {
             if ( !playerVal && !voterVal ) {
                 entryDs.clearFilter();
@@ -1475,26 +1497,7 @@ TT.app = function() {
             }
         });
 
-        var tbar = grid.getTopToolbar();
-        if ( tbar ) {
-            tbar.add(' ', '选手:', playerCombo, ' ', '投票人:', voterCombo);
-            tbar.doLayout();
-        }
-
-        container.removeAll(true);
-        container.add(grid);
-        if ( eventData.siries_id ) {
-            container.add({
-                xtype: 'box',
-                autoEl: { tag: 'div', style: 'height: 150px;' }
-            });
-            container.add({
-                xtype: 'box',
-                autoEl: { tag: 'div', style: 'padding: 0 4px 6px;', html: '对应比赛结果：' }
-            });
-            showSeriesMatchGroups(eventData.siries_id, eventData.siries_name, eventData.siries_type === 'free', container);
-        }
-        container.doLayout();
+        tbar.add(' ', '选手:', playerCombo, ' ', '投票人:', voterCombo);
     };
 
     var addVoteEntry = function(eventData, entryDs) {
@@ -1537,8 +1540,10 @@ TT.app = function() {
                                         c.setValue(r.get('userid'));
                                         Ext.getCmp(av1id).getEl().dom.src = getAvatar(r.data);
                                     }
-                                    c.setReadOnly(true);
-                                    if ( c.trigger ) c.trigger.hide();
+                                    if ( logintype != 0 ) {
+                                        c.setReadOnly(true);
+                                        if ( c.trigger ) c.trigger.hide();
+                                    }
                                 });
                             }
                         },

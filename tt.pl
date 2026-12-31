@@ -1481,7 +1481,7 @@ sub addVoteEntry() {
         if $event->{end_time} && $event->{end_time} le $now;
 
     return { success => 0, msg => '报名类型第一人必须是自己' }
-        if $event->{event_type} eq 'enroll' && $userid1 ne $userid;
+        if $event->{event_type} eq 'enroll' && $userid1 ne $userid && !isAdmin($userid);
 
     return { success => 0, msg => '各位选手不能是同一人' }
         if $userid2 ne '' && $userid1 eq $userid2;
@@ -1495,7 +1495,7 @@ sub addVoteEntry() {
         my %points = map { $_->{userid} => $_->{point} } @players;
         foreach my $uid ($userid1, $userid2) {
             next if $uid eq '';
-            my $who = $uid eq $userid1 ? '你' : '选手2';
+            my $who = $uid eq $userid ? '你' : $uid eq $userid1 ? '选手1' : '选手2';
             my $point = $points{$uid};
             return { success => 0, msg => "无法获取${who}的积分" } if !defined $point;
             return { success => 0, msg => "${who}的积分（$point）低于报名最低积分（$min）" }
